@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node (Juice Shop)
+node_modules/
+dist/
+.npm
+
+# Docker
+docker-compose.override.yml
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Secrets — never commit
+.env
+*.pem
+*.key
+cosign.key
+
+# Scan results (keep evidence/ tracked, ignore temp output)
+*.sarif
+*.json.tmp
+
+# Template file used during development
+template.json

@@ -1,0 +1,9 @@
+name: Staging Deploy and ZAP Scan
+on: workflow_dispatch
+jobs:
+  deploy-and-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: TODO
+        run: echo "TODO - deploy to staging and run OWASP ZAP baseline scan"

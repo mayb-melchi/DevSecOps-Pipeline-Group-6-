@@ -1,0 +1,9 @@
+name: Dependency Scan
+on: workflow_dispatch
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: TODO
+        run: echo "TODO - implement dependency scanning with OSV-Scanner"

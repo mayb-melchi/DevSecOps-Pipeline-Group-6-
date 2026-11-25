@@ -1,0 +1,9 @@
+name: Policy Gate
+on: workflow_dispatch
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: TODO
+        run: echo "TODO - enforce policy gate (all scans pass, image signed, SBOM present)"

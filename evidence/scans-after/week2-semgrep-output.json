@@ -1,0 +1,44 @@
+﻿semgrep :                
+At line:1 char:444
++ ... output.txt; semgrep scan --config auto --json src/ tests/ 2>&1 > evid ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (               :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+               
+┌─────────────┐
+│ Scan Status │
+└─────────────┘
+  Scanning 4 files tracked by git with 1074 Code rules:
+                                                                                                                       
+ 
+  Language      Rules   Files          Origin      Rules                                                               
+ 
+ ─────────────────────────────        ───────────────────                                                              
+ 
+  python          243       4          Community    1074                                                               
+ 
+  <multilang>      47       4                                                                                          
+ 
+                                                                                                                       
+ 
+                
+                
+┌──────────────┐
+│ Scan Summary │
+└──────────────┘
+✅ Scan completed successfully.
+ • Findings: 0 (0 blocking)
+ • Rules run: 290
+ • Targets scanned: 4
+ • Parsed lines: ~100.0%
+ • Scan skipped: 
+   ◦ Files matching .semgrepignore patterns: 2
+ • Scan was limited to files tracked by git
+ • For a detailed list of skipped files and lines, run semgrep with the --verbose flag
+Ran 290 rules on 4 files: 0 findings.
+(need more rules? `semgrep login` for additional free Semgrep Registry rules)
+
+If Semgrep missed a finding, please send us feedback to let us know!
+See https://semgrep.dev/docs/reporting-false-negatives/
+{"version":"1.184.0","results":[],"errors":[],"paths":{"scanned":["src\\__init__.py","src\\db.py","src\\schemas.py","src\\templates.py"]},"time":{"rules":[],"rules_parse_time":0.8025283813476563,"profiling_times":{"config_time":3.256183385848999,"core_time":2.3627045154571533,"ignores_time":0.0,"total_time":5.696703672409058},"parsing_time":{"total_time":0.05317807197570801,"per_file_time":{"mean":0.002312090085900348,"std_dev":2.8463268226020782e-005},"very_slow_stats":{"time_ratio":0.0,"count_ratio":0.0},"very_slow_files":[]},"scanning_time":{"total_time":0.12230849266052246,"per_file_time":{"mean":0.010192374388376871,"std_dev":0.00023490631265548557},"very_slow_stats":{"time_ratio":0.0,"count_ratio":0.0},"very_slow_files":[]},"matching_time":{"total_time":0.03544878959655762,"per_file_and_rule_time":{"mean":0.0015412517215894616,"std_dev":1.361534632683468e-005},"very_slow_stats":{"time_ratio":0.0,"count_ratio":0.0},"very_slow_rules_on_files":[]},"tainting_time":{"total_time":0.01647162437438965,"per_def_and_rule_time":{"mean":0.0005679870473927465,"std_dev":9.03306000816604e-006},"very_slow_stats":{"time_ratio":0.0,"count_ratio":0.0},"very_slow_rules_on_defs":[]},"fixpoint_timeouts":[],"prefiltering":{"project_level_time":0.0,"file_level_time":0.0,"rules_with_project_prefilters_ratio":0.0,"rules_with_file_prefilters_ratio":0.9896551724137931,"rules_selected_ratio":0.021551724137931036,"rules_matched_ratio":0.021551724137931036},"targets":[],"total_bytes":0,"max_memory_bytes":738624256},"engine_requested":"OSS","skipped_rules":[],"profiling_results":[]}

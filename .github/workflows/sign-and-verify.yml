@@ -1,0 +1,9 @@
+name: Sign and Verify
+on: workflow_dispatch
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: TODO
+        run: echo "TODO - sign container image with cosign (keyless, Sigstore)"
