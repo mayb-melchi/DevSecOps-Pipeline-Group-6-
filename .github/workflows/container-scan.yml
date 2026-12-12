@@ -1,9 +1,34 @@
 name: Container Scan
-on: workflow_dispatch
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
 jobs:
-  scan:
+  trivy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608  # v4
-      - name: TODO
-        run: echo "TODO - implement container scanning with Trivy"
+        with:
+          submodules: recursive
+
+      - name: Build Juice Shop image
+        run: docker build -t juice-shop:ci ./juice-shop
+
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1  # 0.35.0
+        continue-on-error: true
+        with:
+          image-ref: juice-shop:ci
+          format: json
+          output: trivy-results.json
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: trivy-results
+          path: trivy-results.json
