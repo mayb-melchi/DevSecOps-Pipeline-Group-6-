@@ -1,9 +1,29 @@
 name: SAST
-on: workflow_dispatch
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
 jobs:
-  scan:
+  semgrep:
     runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
     steps:
       - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608  # v4
-      - name: TODO
-        run: echo "TODO - implement SAST with Semgrep and CodeQL"
+        with:
+          submodules: recursive
+
+      - name: Run Semgrep
+        run: semgrep scan --config p/default --config ./semgrep-rules/ --json --output semgrep-results.json .
+        continue-on-error: true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: semgrep-results
+          path: semgrep-results.json
