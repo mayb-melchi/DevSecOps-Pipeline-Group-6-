@@ -15,15 +15,14 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install OSV-Scanner
+        run: |
+          curl -fsSL https://github.com/google/osv-scanner/releases/download/v2.0.2/osv-scanner_linux_amd64 -o osv-scanner
+          chmod +x osv-scanner
+
       - name: Run OSV-Scanner
-        uses: google/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932  # v2.7.1
+        run: ./osv-scanner scan --recursive --format=json --output=osv-results.json .
         continue-on-error: true
-        with:
-          scan-args: |-
-            --recursive
-            --format=json
-            --output=osv-results.json
-            .
 
       - name: Upload results
         if: always()
