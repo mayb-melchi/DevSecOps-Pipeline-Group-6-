@@ -1,9 +1,55 @@
 name: Sign and Verify
-on: workflow_dispatch
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/mayb-melchi/group6-juiceshop
+
 jobs:
   sign:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write        # needed for keyless cosign signing
+
     steps:
       - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608  # v4
-      - name: TODO
-        run: echo "TODO - sign container image with cosign (keyless, Sigstore)"
+        with:
+          submodules: recursive
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        run: |
+          docker build \
+            --label "org.opencontainers.image.authors=CSSS 441 Group 6" \
+            --label "org.opencontainers.image.title=DevSecOps Pipeline - Group 6" \
+            -t ${{ env.IMAGE }}:latest \
+            -t ${{ env.IMAGE }}:${{ github.sha }} \
+            ./juice-shop
+          docker push ${{ env.IMAGE }}:latest
+          docker push ${{ env.IMAGE }}:${{ github.sha }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@d58896d6a1865668819e1d91763c7751a165e159  # v3.9.2
+
+      - name: Sign image with cosign (keyless)
+        run: cosign sign --yes ${{ env.IMAGE }}:${{ github.sha }}
+
+      - name: Verify signature
+        run: |
+          cosign verify \
+            --certificate-identity-regexp="https://github.com/mayb-melchi/" \
+            --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+            ${{ env.IMAGE }}:${{ github.sha }}
