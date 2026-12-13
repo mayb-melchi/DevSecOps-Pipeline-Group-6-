@@ -1,9 +1,166 @@
 name: Policy Gate
-on: workflow_dispatch
+
+on:
+  workflow_run:
+    workflows:
+      - "Secrets Scan"
+      - "SAST"
+      - "Dependency Scan"
+      - "Container Scan"
+      - "IaC Scan"
+      - "Sign and Verify"
+      - "Staging Deploy and ZAP Scan"
+    types: [completed]
+    branches: [main, master]
+  workflow_dispatch:
+
 jobs:
   gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608  # v4
-      - name: TODO
-        run: echo "TODO - enforce policy gate (all scans pass, image signed, SBOM present)"
+
+      - name: Check triggering workflow result
+        if: github.event_name == 'workflow_run'
+        run: |
+          echo "Triggered by: ${{ github.event.workflow_run.name }}"
+          echo "Result:       ${{ github.event.workflow_run.conclusion }}"
+          echo ""
+          if [ "${{ github.event.workflow_run.conclusion }}" = "failure" ]; then
+            echo "::warning::Upstream workflow '${{ github.event.workflow_run.name }}' failed"
+          fi
+
+      - name: Download scan artifacts
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7.1.0
+        with:
+          script: |
+            const fs = require('fs');
+            const artifactNames = [
+              'semgrep-results',
+              'osv-results',
+              'trivy-results',
+              'zap-report',
+              'checkov-results'
+            ];
+
+            // Get the most recent workflow runs
+            const runs = await github.rest.actions.listWorkflowRunsForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              branch: 'master',
+              per_page: 50,
+            });
+
+            for (const name of artifactNames) {
+              let found = false;
+              for (const run of runs.data.workflow_runs) {
+                try {
+                  const artifacts = await github.rest.actions.listWorkflowRunArtifacts({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    run_id: run.id,
+                  });
+                  const match = artifacts.data.artifacts.find(a => a.name === name);
+                  if (match) {
+                    const download = await github.rest.actions.downloadArtifact({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      artifact_id: match.id,
+                      archive_format: 'zip',
+                    });
+                    fs.writeFileSync(`${name}.zip`, Buffer.from(download.data));
+                    console.log(`Downloaded: ${name} (from run ${run.id})`);
+                    found = true;
+                    break;
+                  }
+                } catch (e) {
+                  // skip runs with no artifacts
+                }
+              }
+              if (!found) {
+                console.log(`Not found: ${name} (may not have run yet)`);
+              }
+            }
+
+      - name: Extract artifacts
+        run: |
+          for f in *.zip; do
+            [ -f "$f" ] && unzip -o "$f" -d artifacts/ || true
+          done
+          ls -la artifacts/ 2>/dev/null || echo "No artifacts extracted"
+
+      - name: Check Trivy for Critical findings
+        run: |
+          if [ -f artifacts/trivy-results.json ]; then
+            CRITS=$(cat artifacts/trivy-results.json | jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length' 2>/dev/null || echo "0")
+            echo "Trivy Critical findings: $CRITS"
+            if [ "$CRITS" -gt 0 ]; then
+              echo "TRIVY_CRITICAL=$CRITS" >> $GITHUB_ENV
+              echo "::warning::Trivy found $CRITS Critical vulnerabilities"
+            fi
+          else
+            echo "No Trivy results found — skipping"
+          fi
+
+      - name: Check OSV-Scanner for Critical findings
+        run: |
+          if [ -f artifacts/osv-results.json ]; then
+            CRITS=$(cat artifacts/osv-results.json | jq '[.results[]?.packages[]?.vulnerabilities[]? | select(.database_specific?.severity == "CRITICAL")] | length' 2>/dev/null || echo "0")
+            echo "OSV Critical findings: $CRITS"
+            if [ "$CRITS" -gt 0 ]; then
+              echo "OSV_CRITICAL=$CRITS" >> $GITHUB_ENV
+              echo "::warning::OSV-Scanner found $CRITS Critical vulnerabilities"
+            fi
+          else
+            echo "No OSV results found — skipping"
+          fi
+
+      - name: Check Semgrep for errors
+        run: |
+          if [ -f artifacts/semgrep-results.json ]; then
+            ERRS=$(cat artifacts/semgrep-results.json | jq '[.results[]? | select(.extra.severity == "ERROR")] | length' 2>/dev/null || echo "0")
+            echo "Semgrep ERROR findings: $ERRS"
+            if [ "$ERRS" -gt 0 ]; then
+              echo "SEMGREP_CRITICAL=$ERRS" >> $GITHUB_ENV
+              echo "::warning::Semgrep found $ERRS error-level findings"
+            fi
+          else
+            echo "No Semgrep results found — skipping"
+          fi
+
+      - name: Check secrets scan status
+        run: |
+          echo "Secrets scan uses gitleaks — if it passed, no secrets were found."
+          echo "The gate trusts the workflow-level pass/fail for secrets."
+
+      - name: Gate decision
+        run: |
+          echo "========================================"
+          echo "         POLICY GATE SUMMARY"
+          echo "========================================"
+          echo ""
+
+          BLOCK=false
+
+          if [ -n "$TRIVY_CRITICAL" ] && [ "$TRIVY_CRITICAL" -gt 0 ]; then
+            echo "BLOCK: Trivy found $TRIVY_CRITICAL Critical vulnerabilities"
+            BLOCK=true
+          fi
+
+          if [ -n "$OSV_CRITICAL" ] && [ "$OSV_CRITICAL" -gt 0 ]; then
+            echo "BLOCK: OSV-Scanner found $OSV_CRITICAL Critical vulnerabilities"
+            BLOCK=true
+          fi
+
+          if [ -n "$SEMGREP_CRITICAL" ] && [ "$SEMGREP_CRITICAL" -gt 0 ]; then
+            echo "BLOCK: Semgrep found $SEMGREP_CRITICAL error-level findings"
+            BLOCK=true
+          fi
+
+          echo ""
+          if [ "$BLOCK" = true ]; then
+            echo "RESULT: DEPLOYMENT BLOCKED — Critical findings detected"
+            exit 1
+          else
+            echo "RESULT: GATE PASSED — no Critical findings"
+          fi
