@@ -1,9 +1,50 @@
 name: Staging Deploy and ZAP Scan
-on: workflow_dispatch
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
 jobs:
-  deploy-and-scan:
+  zap-scan:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608  # v4
-      - name: TODO
-        run: echo "TODO - deploy to staging and run OWASP ZAP baseline scan"
+        with:
+          submodules: recursive
+
+      - name: Build and start Juice Shop
+        run: |
+          docker build -t juice-shop:staging ./juice-shop
+          docker run -d -p 3000:3000 --name juice-shop juice-shop:staging
+
+      - name: Wait for Juice Shop to be ready
+        run: |
+          echo "Waiting for Juice Shop to start..."
+          for i in $(seq 1 30); do
+            if curl -s http://localhost:3000 > /dev/null 2>&1; then
+              echo "Juice Shop is ready!"
+              exit 0
+            fi
+            echo "  Attempt $i/30 — not ready yet..."
+            sleep 5
+          done
+          echo "Juice Shop failed to start within 150 seconds"
+          exit 1
+
+      - name: Run OWASP ZAP baseline scan
+        uses: zaproxy/action-baseline@41aee98ebc7cf2802c3beae4e7d4336413a21e43  # v0.9.0
+        continue-on-error: true
+        with:
+          target: http://localhost:3000
+          cmd_options: "-j"
+          allow_issue_writing: false
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: zap-report
+          path: report_html.html
