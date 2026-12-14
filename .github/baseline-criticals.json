@@ -1,0 +1,5 @@
+{
+  "_comment": "Known Critical findings from Juice Shop v20.5.0 baseline. The gate ignores these IDs so only NEW Criticals block deployment.",
+  "trivy": [],
+  "osv": []
+}

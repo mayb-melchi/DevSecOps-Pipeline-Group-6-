@@ -89,14 +89,43 @@ jobs:
           done
           ls -la artifacts/ 2>/dev/null || echo "No artifacts extracted"
 
+      - name: Load baseline ignore list
+        run: |
+          if [ -f .github/baseline-criticals.json ]; then
+            echo "Baseline ignore list loaded"
+            cat .github/baseline-criticals.json | jq '.trivy | length' | xargs -I{} echo "  Trivy baseline IDs: {}"
+            cat .github/baseline-criticals.json | jq '.osv | length' | xargs -I{} echo "  OSV baseline IDs: {}"
+          else
+            echo "No baseline file found — all Criticals will be counted"
+            echo '{"trivy":[],"osv":[]}' > .github/baseline-criticals.json
+          fi
+
       - name: Check Trivy for Critical findings
         run: |
           if [ -f artifacts/trivy-results.json ]; then
-            CRITS=$(cat artifacts/trivy-results.json | jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length' 2>/dev/null || echo "0")
-            echo "Trivy Critical findings: $CRITS"
-            if [ "$CRITS" -gt 0 ]; then
-              echo "TRIVY_CRITICAL=$CRITS" >> $GITHUB_ENV
-              echo "::warning::Trivy found $CRITS Critical vulnerabilities"
+            # Extract all Critical CVE IDs
+            ALL_IDS=$(cat artifacts/trivy-results.json | jq -r '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL") | .VulnerabilityID] | unique | .[]' 2>/dev/null || true)
+            ALL_COUNT=$(echo "$ALL_IDS" | grep -c . || echo "0")
+            echo "Trivy total Critical IDs: $ALL_COUNT"
+            echo "$ALL_IDS" | sort | while read -r id; do [ -n "$id" ] && echo "  - $id"; done
+
+            # Filter out baseline IDs
+            BASELINE=$(cat .github/baseline-criticals.json | jq -r '.trivy[]' 2>/dev/null || true)
+            NEW_IDS=""
+            while read -r id; do
+              [ -z "$id" ] && continue
+              if ! echo "$BASELINE" | grep -qxF "$id"; then
+                NEW_IDS="${NEW_IDS}${id}\n"
+              fi
+            done <<< "$ALL_IDS"
+            NEW_COUNT=$(echo -e "$NEW_IDS" | grep -c . || echo "0")
+
+            echo ""
+            echo "Trivy NEW Critical findings (not in baseline): $NEW_COUNT"
+            if [ "$NEW_COUNT" -gt 0 ]; then
+              echo -e "$NEW_IDS" | while read -r id; do [ -n "$id" ] && echo "  NEW: $id"; done
+              echo "TRIVY_CRITICAL=$NEW_COUNT" >> $GITHUB_ENV
+              echo "::warning::Trivy found $NEW_COUNT NEW Critical vulnerabilities"
             fi
           else
             echo "No Trivy results found — skipping"
@@ -105,11 +134,29 @@ jobs:
       - name: Check OSV-Scanner for Critical findings
         run: |
           if [ -f artifacts/osv-results.json ]; then
-            CRITS=$(cat artifacts/osv-results.json | jq '[.results[]?.packages[]?.vulnerabilities[]? | select(.database_specific?.severity == "CRITICAL")] | length' 2>/dev/null || echo "0")
-            echo "OSV Critical findings: $CRITS"
-            if [ "$CRITS" -gt 0 ]; then
-              echo "OSV_CRITICAL=$CRITS" >> $GITHUB_ENV
-              echo "::warning::OSV-Scanner found $CRITS Critical vulnerabilities"
+            # Extract all Critical vulnerability IDs
+            ALL_IDS=$(cat artifacts/osv-results.json | jq -r '[.results[]?.packages[]?.vulnerabilities[]? | select(.database_specific?.severity == "CRITICAL") | .id] | unique | .[]' 2>/dev/null || true)
+            ALL_COUNT=$(echo "$ALL_IDS" | grep -c . || echo "0")
+            echo "OSV total Critical IDs: $ALL_COUNT"
+            echo "$ALL_IDS" | sort | while read -r id; do [ -n "$id" ] && echo "  - $id"; done
+
+            # Filter out baseline IDs
+            BASELINE=$(cat .github/baseline-criticals.json | jq -r '.osv[]' 2>/dev/null || true)
+            NEW_IDS=""
+            while read -r id; do
+              [ -z "$id" ] && continue
+              if ! echo "$BASELINE" | grep -qxF "$id"; then
+                NEW_IDS="${NEW_IDS}${id}\n"
+              fi
+            done <<< "$ALL_IDS"
+            NEW_COUNT=$(echo -e "$NEW_IDS" | grep -c . || echo "0")
+
+            echo ""
+            echo "OSV NEW Critical findings (not in baseline): $NEW_COUNT"
+            if [ "$NEW_COUNT" -gt 0 ]; then
+              echo -e "$NEW_IDS" | while read -r id; do [ -n "$id" ] && echo "  NEW: $id"; done
+              echo "OSV_CRITICAL=$NEW_COUNT" >> $GITHUB_ENV
+              echo "::warning::OSV-Scanner found $NEW_COUNT NEW Critical vulnerabilities"
             fi
           else
             echo "No OSV results found — skipping"
@@ -143,12 +190,12 @@ jobs:
           BLOCK=false
 
           if [ -n "$TRIVY_CRITICAL" ] && [ "$TRIVY_CRITICAL" -gt 0 ]; then
-            echo "BLOCK: Trivy found $TRIVY_CRITICAL Critical vulnerabilities"
+            echo "BLOCK: Trivy found $TRIVY_CRITICAL NEW Critical vulnerabilities"
             BLOCK=true
           fi
 
           if [ -n "$OSV_CRITICAL" ] && [ "$OSV_CRITICAL" -gt 0 ]; then
-            echo "BLOCK: OSV-Scanner found $OSV_CRITICAL Critical vulnerabilities"
+            echo "BLOCK: OSV-Scanner found $OSV_CRITICAL NEW Critical vulnerabilities"
             BLOCK=true
           fi
 
@@ -159,8 +206,8 @@ jobs:
 
           echo ""
           if [ "$BLOCK" = true ]; then
-            echo "RESULT: DEPLOYMENT BLOCKED — Critical findings detected"
+            echo "RESULT: DEPLOYMENT BLOCKED — new Critical findings detected"
             exit 1
           else
-            echo "RESULT: GATE PASSED — no Critical findings"
+            echo "RESULT: GATE PASSED — no new Critical findings above baseline"
           fi
