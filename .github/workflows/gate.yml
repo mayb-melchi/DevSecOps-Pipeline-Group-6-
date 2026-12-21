@@ -13,10 +13,19 @@ on:
     types: [completed]
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      capture_baseline:
+        description: 'Capture current Critical findings as the baseline (one-time setup)'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   gate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
     steps:
       - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608  # v4
 
@@ -175,6 +184,42 @@ jobs:
             echo "No Semgrep results found — skipping"
           fi
 
+      - name: Capture baseline (if requested)
+        if: github.event.inputs.capture_baseline == 'true'
+        run: |
+          echo "=== CAPTURING BASELINE ==="
+          TRIVY_IDS="[]"
+          OSV_IDS="[]"
+
+          if [ -f artifacts/trivy-results.json ]; then
+            TRIVY_IDS=$(cat artifacts/trivy-results.json | jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL") | .VulnerabilityID] | unique' 2>/dev/null || echo "[]")
+            echo "Captured Trivy IDs: $TRIVY_IDS"
+          fi
+
+          if [ -f artifacts/osv-results.json ]; then
+            OSV_IDS=$(cat artifacts/osv-results.json | jq '[.results[]?.packages[]?.vulnerabilities[]? | select(.database_specific?.severity == "CRITICAL") | .id] | unique' 2>/dev/null || echo "[]")
+            echo "Captured OSV IDs: $OSV_IDS"
+          fi
+
+          jq -n \
+            --argjson trivy "$TRIVY_IDS" \
+            --argjson osv "$OSV_IDS" \
+            '{"_comment": "Known Critical findings from Juice Shop baseline. Auto-captured by gate workflow.", "trivy": $trivy, "osv": $osv}' \
+            > .github/baseline-criticals.json
+
+          cat .github/baseline-criticals.json
+          echo ""
+          echo "Baseline captured. Committing..."
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/baseline-criticals.json
+          git commit -m "Auto-capture baseline Critical findings for policy gate"
+          git push
+
+          echo "BASELINE_CAPTURED=true" >> $GITHUB_ENV
+          echo "Baseline committed and pushed. Future gate runs will filter these IDs."
+
       - name: Check secrets scan status
         run: |
           echo "Secrets scan uses gitleaks — if it passed, no secrets were found."
@@ -186,6 +231,12 @@ jobs:
           echo "         POLICY GATE SUMMARY"
           echo "========================================"
           echo ""
+
+          if [ "$BASELINE_CAPTURED" = "true" ]; then
+            echo "Baseline was just captured — gate passes for this run."
+            echo "RESULT: GATE PASSED — baseline captured successfully"
+            exit 0
+          fi
 
           BLOCK=false
 
