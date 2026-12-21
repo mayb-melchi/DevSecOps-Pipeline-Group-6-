@@ -1,17 +1,27 @@
 {
-  "_comment": "DEMO 2: Removed some IDs to simulate a new vulnerable dependency introducing Criticals. The gate will see these as NEW and block.",
+  "_comment": "Known Critical findings from Juice Shop v20.5.0 baseline. The gate ignores these IDs so only NEW Criticals block deployment.",
   "trivy": [
     "CVE-2015-9235",
     "CVE-2019-10744",
     "CVE-2023-46233",
     "CVE-2026-106445",
-    "CVE-2026-106446"
+    "CVE-2026-106446",
+    "CVE-2026-59873",
+    "CVE-2026-71851",
+    "CVE-2026-90711",
+    "GHSA-5mrr-rgp6-x4gr"
   ],
   "osv": [
     "GHSA-23hp-3jrh-7fpw",
     "GHSA-5mrr-rgp6-x4gr",
     "GHSA-8r5x-fm3f-whwj",
     "GHSA-c7hr-j4mj-j2w6",
-    "GHSA-ghv9-86vm-4v8m"
+    "GHSA-ghv9-86vm-4v8m",
+    "GHSA-jf85-cpcp-j695",
+    "GHSA-jqcg-44mw-7w3h",
+    "GHSA-p4f5-76q4-ffq7",
+    "GHSA-p8wg-vrv2-v86f",
+    "GHSA-rg76-677x-56q9",
+    "GHSA-xwcq-pm8m-c4vf"
   ]
 }
