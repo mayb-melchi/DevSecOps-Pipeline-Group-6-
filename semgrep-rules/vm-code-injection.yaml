@@ -1,0 +1,17 @@
+rules:
+  - id: vm-code-injection
+    patterns:
+      - pattern: vm.runInContext(...)
+    message: >
+      Node.js vm.runInContext executes arbitrary code. If the evaluated string
+      contains user input, an attacker can achieve remote code execution (RCE).
+      Avoid eval-like constructs on untrusted data entirely.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      cwe:
+        - "CWE-94: Code Injection"
+      owasp:
+        - A03:2021 Injection
+      category: security
+      confidence: HIGH

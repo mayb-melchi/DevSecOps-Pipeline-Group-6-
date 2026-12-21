@@ -1,0 +1,70 @@
+                   
+                   
+┌─────────────────┐
+│ 7 Code Findings │
+└─────────────────┘
+                                
+    juice-shop\lib\insecurity.ts
+   ❯❯❱ semgrep-rules.hardcoded-private-key
+          ❰❰ Blocking ❱❱
+          RSA private key is hardcoded in source code. Private keys must be loaded from environment variables
+          or a secrets manager, never committed to the repo.                                                 
+                                                                                                             
+           21┆ const privateKey = '-----BEGIN RSA PRIVATE KEY-----                                        
+               \r\nMIICXAIBAAKBgQDNwqLEe9wgTXCbC7+RPdDbBbeqjdbs4kOPOIGzqLpXvJXlxxW8iMz0EaM4BKUqYsIa+ndv3NA
+               n2RxCd5ubVdJJcX43zO6Ko0TFEZx/65gY3BE0O6syCEmUP4qbSd6exou/F+WTISzbQ5FBVPVmhnYhG/kpwt/cIxK5iU
+               n5hm+4tQIDAQABAoGBAI+8xiPoOrA+KMnG/T4jJsG6TsHQcDHvJi7o1IKC/hnIXha0atTX5AUkRRce95qSfvKFweXdJ
+               XSQ0JMGJyfuXgU6dI0TcseFRfewXAa/ssxAC+iUVR6KUMh1PE2wXLitfeI6JLvVtrBYswm2I7CtY0q8n5AGimHWVXJP
+               LfGV7m0BAkEA+fqFt2LXbLtyg6wZyxMA/cnmt5Nt3U2dAu77MzFJvibANUNHE4HPLZxjGNXN+a6m0K6TD4kDdh5HfUY
+               LWWRBYQJBANK3carmulBwqzcDBjsJ0YrIONBpCAsXxk8idXb8jL9aNIg15Wumm2enqqObahDHB5jnGOLmbasizvSVqy
+               pfM9UCQCQl8xIqy+YgURXzXCN+kwUgHinrutZms87Jyi+D8Br8NY0+Nlf+zHvXAomD2W5CsEK7C+8SLBr3k/TsnRWHJ
+               uECQHFE9RA2OP8WoaLPuGCyFXaxzICThSRZYluVnWkZtxsBhW2W8z1b8PvWUE7kMy7TnkzeJS2LSnaNHoyxi7IaPQUC
+               QCwWU4U+v4lD7uYBw00Ga/xt+7+UqFPlPVdz1yyr4q24Zxaw0LgmuEvgU5dycq8N7JxjTubX0MIRR+G9fmDBBl8=\r\
+               n-----END RSA PRIVATE KEY-----'                                                            
+   
+    ❯❱ semgrep-rules.weak-hash-md5
+          ❰❰ Blocking ❱❱
+          MD5 is cryptographically broken and must not be used for password hashing or integrity checks. Use
+          bcrypt/scrypt/argon2 for passwords, or SHA-256+ for integrity.                                    
+                                                                                                            
+           41┆ export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
+   
+    ❯❱ semgrep-rules.open-redirect-includes
+          ❰❰ Blocking ❱❱
+          URL allowlist check uses String.includes(), which matches substrings. An attacker can bypass this 
+          with a URL like "https://evil.com?https://allowed.com". Use exact match or URL parsing (new URL())
+          to compare origins.                                                                               
+                                                                                                            
+           46┆ if (str.includes(nullByte)) {
+            ⋮┆----------------------------------------
+          136┆ allowed = allowed || url.includes(allowedUrl) // vuln-code-snippet vuln-line
+               redirectChallenge                                                           
+                                 
+    juice-shop\routes\b2bOrder.ts
+   ❯❯❱ semgrep-rules.vm-code-injection
+          ❰❰ Blocking ❱❱
+          Node.js vm.runInContext executes arbitrary code. If the evaluated string contains user input, an
+          attacker can achieve remote code execution (RCE). Avoid eval-like constructs on untrusted data  
+          entirely.                                                                                       
+                                                                                                          
+           23┆ vm.runInContext('safeEval(orderLinesData)', sandbox, { timeout: 2000 })
+                               
+    juice-shop\routes\search.ts
+   ❯❯❱ semgrep-rules.sql-injection-string-concat
+          ❰❰ Blocking ❱❱
+          SQL query built with template-literal interpolation. User input spliced directly into the query
+          string enables SQL injection. Use parameterized queries (bind parameters) instead.             
+                                                                                                         
+           23┆ models.sequelize.query(`SELECT * FROM Products WHERE ((name LIKE '%${criteria}%' OR   
+               description LIKE '%${criteria}%') AND deletedAt IS NULL) ORDER BY name`) // vuln-code-
+               snippet vuln-line unionSqlInjectionChallenge dbSchemaChallenge                        
+   
+    ❯❱ semgrep-rules.open-redirect-includes
+          ❰❰ Blocking ❱❱
+          URL allowlist check uses String.includes(), which matches substrings. An attacker can bypass this 
+          with a URL like "https://evil.com?https://allowed.com". Use exact match or URL parsing (new URL())
+          to compare origins.                                                                               
+                                                                                                            
+           32┆ solved = solved && utils.containsOrEscaped(dataString, users.data[i].email) &&
+               dataString.includes(users.data[i].password)                                   
+

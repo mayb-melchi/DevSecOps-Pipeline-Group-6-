@@ -1,0 +1,18 @@
+rules:
+  - id: sql-injection-string-concat
+    patterns:
+      - pattern: |
+          $DB.query(`...${...}...`)
+    message: >
+      SQL query built with template-literal interpolation. User input spliced
+      directly into the query string enables SQL injection.
+      Use parameterized queries (bind parameters) instead.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      cwe:
+        - "CWE-89: SQL Injection"
+      owasp:
+        - A03:2021 Injection
+      category: security
+      confidence: HIGH

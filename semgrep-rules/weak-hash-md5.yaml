@@ -1,0 +1,16 @@
+rules:
+  - id: weak-hash-md5
+    pattern: crypto.createHash('md5')
+    message: >
+      MD5 is cryptographically broken and must not be used for password hashing
+      or integrity checks. Use bcrypt/scrypt/argon2 for passwords, or SHA-256+
+      for integrity.
+    languages: [typescript, javascript]
+    severity: WARNING
+    metadata:
+      cwe:
+        - "CWE-328: Use of Weak Hash"
+      owasp:
+        - A02:2021 Cryptographic Failures
+      category: security
+      confidence: HIGH

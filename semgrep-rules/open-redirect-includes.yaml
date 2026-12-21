@@ -1,0 +1,16 @@
+rules:
+  - id: open-redirect-includes
+    pattern: $URL.includes($ALLOWED)
+    message: >
+      URL allowlist check uses String.includes(), which matches substrings.
+      An attacker can bypass this with a URL like "https://evil.com?https://allowed.com".
+      Use exact match or URL parsing (new URL()) to compare origins.
+    languages: [typescript, javascript]
+    severity: WARNING
+    metadata:
+      cwe:
+        - "CWE-601: Open Redirect"
+      owasp:
+        - A01:2021 Broken Access Control
+      category: security
+      confidence: MEDIUM
