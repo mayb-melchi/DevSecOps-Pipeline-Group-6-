@@ -11,5 +11,17 @@
     "CVE-2026-90711",
     "GHSA-5mrr-rgp6-x4gr"
   ],
-  "osv": []
+  "osv": [
+    "GHSA-23hp-3jrh-7fpw",
+    "GHSA-5mrr-rgp6-x4gr",
+    "GHSA-8r5x-fm3f-whwj",
+    "GHSA-c7hr-j4mj-j2w6",
+    "GHSA-ghv9-86vm-4v8m",
+    "GHSA-jf85-cpcp-j695",
+    "GHSA-jqcg-44mw-7w3h",
+    "GHSA-p4f5-76q4-ffq7",
+    "GHSA-p8wg-vrv2-v86f",
+    "GHSA-rg76-677x-56q9",
+    "GHSA-xwcq-pm8m-c4vf"
+  ]
 }
