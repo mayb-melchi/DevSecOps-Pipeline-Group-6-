@@ -1,5 +1,15 @@
 {
   "_comment": "Known Critical findings from Juice Shop v20.5.0 baseline. The gate ignores these IDs so only NEW Criticals block deployment.",
-  "trivy": [],
+  "trivy": [
+    "CVE-2015-9235",
+    "CVE-2019-10744",
+    "CVE-2023-46233",
+    "CVE-2026-106445",
+    "CVE-2026-106446",
+    "CVE-2026-59873",
+    "CVE-2026-71851",
+    "CVE-2026-90711",
+    "GHSA-5mrr-rgp6-x4gr"
+  ],
   "osv": []
 }
