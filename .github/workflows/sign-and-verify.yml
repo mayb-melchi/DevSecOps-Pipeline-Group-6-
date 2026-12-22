@@ -44,9 +44,8 @@ jobs:
       - name: Install cosign
         uses: sigstore/cosign-installer@d58896d6a1865668819e1d91763c7751a165e159  # v3.9.2
 
-      # DEMO 3: Signing step commented out to demonstrate unsigned image detection
-      # - name: Sign image with cosign (keyless)
-      #   run: cosign sign --yes ${{ env.IMAGE }}:${{ github.sha }}
+      - name: Sign image with cosign (keyless)
+        run: cosign sign --yes ${{ env.IMAGE }}:${{ github.sha }}
 
       - name: Verify signature
         run: |

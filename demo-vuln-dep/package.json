@@ -1,8 +1,0 @@
-{
-  "name": "demo-vulnerable-dep",
-  "version": "1.0.0",
-  "description": "Intentionally vulnerable dependency for blocked-build demo",
-  "dependencies": {
-    "lodash": "4.17.4"
-  }
-}
