@@ -188,7 +188,7 @@ Three demonstrations prove the pipeline catches and blocks real security issues 
 
 ### 5.1 Demo 1: Planted Secret
 
-**What we did:** Added a file containing a realistic fake AWS access key (`AKIAQWERTYUIOP1A2B3C`) and a GitHub personal access token (`ghp_...`).
+**What we did:** Added a file containing a realistic fake AWS access key (`AKIAQWER...`, redacted here — the full value is in commit `19e54d6`) and a GitHub personal access token (`ghp_...`).
 
 **Result:** Secrets Scan #17 detected 2 leaks and failed with a red X. Gitleaks output: `WRN leaks found: 2`. The Policy Gate (#56–57) also failed as a consequence.
 
@@ -222,7 +222,31 @@ Three demonstrations prove the pipeline catches and blocks real security issues 
 
 **Evidence:** `evidence/demo-3-unsigned-image/README.md`, commit 1663740, signing restored at f4c8184.
 
-### 5.4 Mean Time to Detect and Mean Time to Fix
+### 5.4 Unplanned Demonstration: Documentation Tripped the Scanner
+
+The three demonstrations above were deliberate. A fourth was not, and it is
+worth reporting because it validated a control we had just repaired.
+
+While correcting an inaccuracy in the Demo 1 evidence, we replaced a wrong
+key string with the AWS access key that had actually been planted. That put a
+live-looking `AKIA...` pattern into `evidence/demo-1-planted-secret/README.md`
+and into this report. On commit `495624b`:
+
+- **Secrets Scan #27** failed — gitleaks flagged the documentation files.
+- **Policy Gate #125** failed — the newly added upstream-failure check saw the
+  Secrets Scan conclusion and blocked, while Gates #126 and #127 (triggered by
+  scans that passed) stayed green.
+
+Two things follow. First, the gate's secrets enforcement genuinely works: before
+this change the gate only logged a warning and would have passed. Second, a
+secrets scanner cannot distinguish a documented credential from a live one, and
+should not try to. The correct fix was to redact the value in the documentation
+and reference the commit that holds it, which is what the evidence file now does.
+
+We have left this in the report rather than quietly removing it, because an
+accidental positive is stronger evidence that a control works than a staged one.
+
+### 5.5 Mean Time to Detect and Mean Time to Fix
 
 These are two different metrics and are reported separately. Detection times come from the Actions run durations; fix times are git author timestamps of the corrective commits.
 

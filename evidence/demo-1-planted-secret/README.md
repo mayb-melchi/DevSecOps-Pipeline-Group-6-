@@ -2,8 +2,17 @@
 
 ## What we did
 Added a file `demo-secret.cfg` containing a realistic fake AWS access key
-(`AKIAQWERTYUIOP1A2B3C`) and a GitHub personal access token (`ghp_...`)
-to simulate a developer accidentally committing credentials.
+(`AKIAQWER...`, redacted here — see commit `19e54d6` for the full value), a
+fake AWS secret access key, and a fake GitHub personal access token
+(`ghp_...`), to simulate a developer accidentally committing credentials.
+
+> **The values are redacted in this file on purpose.** An earlier revision
+> quoted the access key in full. Gitleaks promptly flagged *this evidence
+> file* on commit `495624b`, failing Secrets Scan #27 and — through the new
+> upstream-failure check — Policy Gate #125. The scanner cannot tell a
+> documented secret from a live one, which is the correct behaviour. It is
+> also an unplanned fourth demonstration that the gate blocks on leaked
+> credentials.
 
 ## Expected result
 The Secrets Scan (gitleaks) workflow detects the hardcoded secrets and
