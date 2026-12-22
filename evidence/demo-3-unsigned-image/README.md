@@ -13,7 +13,7 @@ deployment of unsigned containers.
 
 ## Evidence
 - **Workflow run**: Sign and Verify #15, commit 1663740
-- **Date**: Dec 21, 2024
+- **Date**: 2026-12-21
 - **Result**: Red X — Verify signature step failed
 - **Error output**:
   ```

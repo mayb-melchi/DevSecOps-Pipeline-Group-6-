@@ -16,20 +16,20 @@ MODEL_PATH = os.path.join(os.path.dirname(__file__), "threat-model.json")
 # ── Explicit element-to-boundary map ──────────────────────────────────
 # Keys are element names (as they appear in the model), values are boundary names.
 ELEMENT_BOUNDARY = {
-    "Developer / Maintainer":           "Developer Workstation",
-    "Pre-commit Hook":                  "Source Control and CI Platform",
-    "Git Repository":                   "Source Control and CI Platform",
-    "CI Runner":                        "Ephemeral Build Runner",
-    "Scanner Suite":                    "Ephemeral Build Runner",
-    "CI Secrets Store":                 "Ephemeral Build Runner",
-    "Container Registry":              "Container Registry and Sigstore Services",
-    "Signer (cosign)":                 "Container Registry and Sigstore Services",
+    "Developer / Maintainer":          "Developer Workstation",
+    "Pre-commit Hook":                 "Developer Workstation",
+    "Git Repository":                  "Source Control and CI Platform",
+    "Scan Artifact Store":             "Source Control and CI Platform",
+    "Baseline Ignore List":            "Source Control and CI Platform",
+    "Policy Gate":                     "Source Control and CI Platform",
+    "CI Runner":                       "Ephemeral Build Runner",
+    "Scanner Suite":                   "Ephemeral Build Runner",
+    "CI Secrets Store":                "Ephemeral Build Runner",
+    "Image Builder and Signer":        "Ephemeral Build Runner",
+    "Container Registry (GHCR)":       "Container Registry and Sigstore Services",
     "Sigstore (Fulcio and Rekor)":     "Container Registry and Sigstore Services",
-    "Staging Deployer and ZAP":        "Staging Cluster",
-    "SBOM and Artifact Store":         "Staging Cluster",
-    "DefectDojo":                      "DefectDojo and Reporting",
-    "Policy Gate":                     "DefectDojo and Reporting",
-    "Deploy Verifier":                 "DefectDojo and Reporting",
+    "Staging Deployer and ZAP":        "Staging Environment",
+    "Juice Shop Application":          "Staging Environment",
 }
 
 ALL_STRIDE = {"Spoofing", "Tampering", "Repudiation",

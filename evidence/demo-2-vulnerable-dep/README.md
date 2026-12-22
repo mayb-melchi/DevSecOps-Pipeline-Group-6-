@@ -13,7 +13,7 @@ ignore list and blocks deployment with exit code 1.
 
 ## Evidence
 - **Workflow runs**: Policy Gate #77–79, commit 91513f1
-- **Date**: Dec 21, 2024
+- **Date**: 2026-12-21
 - **Result**: Red X — gate blocked on new Critical findings
 - **Error output**:
   ```

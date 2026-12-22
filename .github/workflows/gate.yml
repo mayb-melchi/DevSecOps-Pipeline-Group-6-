@@ -31,21 +31,41 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Check triggering workflow result
-        if: github.event_name == 'workflow_run'
+      # The commit under evaluation. For workflow_run this is the SHA the
+      # upstream scan actually ran against, which is not necessarily the tip
+      # of master by the time this gate starts.
+      - name: Resolve commit under evaluation
         run: |
-          echo "Triggered by: ${{ github.event.workflow_run.name }}"
-          echo "Result:       ${{ github.event.workflow_run.conclusion }}"
-          echo ""
-          if [ "${{ github.event.workflow_run.conclusion }}" = "failure" ]; then
-            echo "::warning::Upstream workflow '${{ github.event.workflow_run.name }}' failed"
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            echo "TARGET_SHA=${{ github.event.workflow_run.head_sha }}" >> $GITHUB_ENV
+          else
+            echo "TARGET_SHA=${{ github.sha }}" >> $GITHUB_ENV
           fi
 
-      - name: Download scan artifacts
+      - name: Record triggering workflow result
+        if: github.event_name == 'workflow_run'
+        run: |
+          NAME="${{ github.event.workflow_run.name }}"
+          RESULT="${{ github.event.workflow_run.conclusion }}"
+          echo "Triggered by: $NAME"
+          echo "Result:       $RESULT"
+          echo "Commit:       $TARGET_SHA"
+          if [ "$RESULT" = "failure" ]; then
+            # Every noisy scanner uses continue-on-error internally, so a
+            # workflow-level failure means a hard control tripped: a leaked
+            # secret, or an image that failed signature verification.
+            echo "UPSTREAM_FAILED=$NAME" >> $GITHUB_ENV
+            echo "::error::Upstream workflow '$NAME' failed on $TARGET_SHA"
+          fi
+
+      - name: Download scan artifacts for this commit
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7.1.0
+        env:
+          TARGET_SHA: ${{ env.TARGET_SHA }}
         with:
           script: |
             const fs = require('fs');
+            const sha = process.env.TARGET_SHA;
             const artifactNames = [
               'semgrep-results',
               'osv-results',
@@ -54,16 +74,20 @@ jobs:
               'checkov-results'
             ];
 
-            // Get the most recent workflow runs
+            // Only consider runs for the exact commit being gated, so the gate
+            // can never judge one commit using another commit's results.
             const runs = await github.rest.actions.listWorkflowRunsForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              branch: 'master',
-              per_page: 50,
+              head_sha: sha,
+              per_page: 100,
             });
+            core.info(`Found ${runs.data.workflow_runs.length} workflow run(s) for ${sha}`);
 
+            const found = [];
+            const missing = [];
             for (const name of artifactNames) {
-              let found = false;
+              let got = false;
               for (const run of runs.data.workflow_runs) {
                 try {
                   const artifacts = await github.rest.actions.listWorkflowRunArtifacts({
@@ -80,138 +104,150 @@ jobs:
                       archive_format: 'zip',
                     });
                     fs.writeFileSync(`${name}.zip`, Buffer.from(download.data));
-                    console.log(`Downloaded: ${name} (from run ${run.id})`);
-                    found = true;
+                    core.info(`Downloaded ${name} from run ${run.id}`);
+                    got = true;
                     break;
                   }
                 } catch (e) {
-                  // skip runs with no artifacts
+                  core.info(`  (run ${run.id}: ${e.message})`);
                 }
               }
-              if (!found) {
-                console.log(`Not found: ${name} (may not have run yet)`);
-              }
+              (got ? found : missing).push(name);
             }
+
+            core.info(`Evaluated: ${found.join(', ') || 'none'}`);
+            core.info(`Not yet available: ${missing.join(', ') || 'none'}`);
+            core.exportVariable('ARTIFACTS_FOUND', found.join(','));
+            core.exportVariable('ARTIFACTS_MISSING', missing.join(','));
 
       - name: Extract artifacts
         run: |
+          shopt -s nullglob
           for f in *.zip; do
-            [ -f "$f" ] && unzip -o "$f" -d artifacts/ || true
+            unzip -o "$f" -d artifacts/ >/dev/null
           done
           ls -la artifacts/ 2>/dev/null || echo "No artifacts extracted"
 
       - name: Load baseline ignore list
         run: |
-          if [ -f .github/baseline-criticals.json ]; then
-            echo "Baseline ignore list loaded"
-            cat .github/baseline-criticals.json | jq '.trivy | length' | xargs -I{} echo "  Trivy baseline IDs: {}"
-            cat .github/baseline-criticals.json | jq '.osv | length' | xargs -I{} echo "  OSV baseline IDs: {}"
-          else
-            echo "No baseline file found — all Criticals will be counted"
+          if [ ! -f .github/baseline-criticals.json ]; then
+            echo "No baseline file found — every Critical will count as new"
             echo '{"trivy":[],"osv":[]}' > .github/baseline-criticals.json
           fi
+          echo "Baseline ignore list:"
+          echo "  Trivy baseline IDs: $(jq '.trivy | length' .github/baseline-criticals.json)"
+          echo "  OSV baseline IDs:   $(jq '.osv | length' .github/baseline-criticals.json)"
 
       - name: Check Trivy for Critical findings
         run: |
-          if [ -f artifacts/trivy-results.json ]; then
-            # Extract all Critical CVE IDs
-            ALL_IDS=$(cat artifacts/trivy-results.json | jq -r '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL") | .VulnerabilityID] | unique | .[]' 2>/dev/null || true)
-            ALL_COUNT=$(echo "$ALL_IDS" | grep -c . || echo "0")
-            echo "Trivy total Critical IDs: $ALL_COUNT"
-            echo "$ALL_IDS" | sort | while read -r id; do [ -n "$id" ] && echo "  - $id"; done
+          if [ ! -f artifacts/trivy-results.json ]; then
+            echo "No Trivy results for this commit — skipping"
+            exit 0
+          fi
 
-            # Filter out baseline IDs
-            BASELINE=$(cat .github/baseline-criticals.json | jq -r '.trivy[]' 2>/dev/null || true)
-            NEW_IDS=""
-            while read -r id; do
-              [ -z "$id" ] && continue
-              if ! echo "$BASELINE" | grep -qxF "$id"; then
-                NEW_IDS="${NEW_IDS}${id}\n"
-              fi
-            done <<< "$ALL_IDS"
-            NEW_COUNT=$(echo -e "$NEW_IDS" | grep -c . || echo "0")
+          jq -r '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL") | .VulnerabilityID] | unique | .[]' \
+            artifacts/trivy-results.json > all_ids.txt 2>/dev/null || : > all_ids.txt
+          jq -r '.trivy[]' .github/baseline-criticals.json > baseline_ids.txt 2>/dev/null || : > baseline_ids.txt
 
-            echo ""
-            echo "Trivy NEW Critical findings (not in baseline): $NEW_COUNT"
-            if [ "$NEW_COUNT" -gt 0 ]; then
-              echo -e "$NEW_IDS" | while read -r id; do [ -n "$id" ] && echo "  NEW: $id"; done
-              echo "TRIVY_CRITICAL=$NEW_COUNT" >> $GITHUB_ENV
-              echo "::warning::Trivy found $NEW_COUNT NEW Critical vulnerabilities"
-            fi
-          else
-            echo "No Trivy results found — skipping"
+          # comm needs sorted input; -23 keeps lines only in the first file
+          sort -u all_ids.txt -o all_ids.txt
+          sort -u baseline_ids.txt -o baseline_ids.txt
+          comm -23 all_ids.txt baseline_ids.txt > new_ids.txt
+
+          ALL_COUNT=$(wc -l < all_ids.txt | tr -d ' ')
+          NEW_COUNT=$(wc -l < new_ids.txt | tr -d ' ')
+
+          echo "Trivy total Critical IDs: $ALL_COUNT"
+          sed 's/^/  - /' all_ids.txt
+          echo ""
+          echo "Trivy NEW Critical findings (not in baseline): $NEW_COUNT"
+          if [ "$NEW_COUNT" -gt 0 ]; then
+            sed 's/^/  NEW: /' new_ids.txt
+            echo "TRIVY_CRITICAL=$NEW_COUNT" >> $GITHUB_ENV
+            echo "::error::Trivy found $NEW_COUNT NEW Critical vulnerabilities"
           fi
 
       - name: Check OSV-Scanner for Critical findings
         run: |
-          if [ -f artifacts/osv-results.json ]; then
-            # Extract all Critical vulnerability IDs
-            ALL_IDS=$(cat artifacts/osv-results.json | jq -r '[.results[]?.packages[]?.vulnerabilities[]? | select(.database_specific?.severity == "CRITICAL") | .id] | unique | .[]' 2>/dev/null || true)
-            ALL_COUNT=$(echo "$ALL_IDS" | grep -c . || echo "0")
-            echo "OSV total Critical IDs: $ALL_COUNT"
-            echo "$ALL_IDS" | sort | while read -r id; do [ -n "$id" ] && echo "  - $id"; done
-
-            # Filter out baseline IDs
-            BASELINE=$(cat .github/baseline-criticals.json | jq -r '.osv[]' 2>/dev/null || true)
-            NEW_IDS=""
-            while read -r id; do
-              [ -z "$id" ] && continue
-              if ! echo "$BASELINE" | grep -qxF "$id"; then
-                NEW_IDS="${NEW_IDS}${id}\n"
-              fi
-            done <<< "$ALL_IDS"
-            NEW_COUNT=$(echo -e "$NEW_IDS" | grep -c . || echo "0")
-
-            echo ""
-            echo "OSV NEW Critical findings (not in baseline): $NEW_COUNT"
-            if [ "$NEW_COUNT" -gt 0 ]; then
-              echo -e "$NEW_IDS" | while read -r id; do [ -n "$id" ] && echo "  NEW: $id"; done
-              echo "OSV_CRITICAL=$NEW_COUNT" >> $GITHUB_ENV
-              echo "::warning::OSV-Scanner found $NEW_COUNT NEW Critical vulnerabilities"
-            fi
-          else
-            echo "No OSV results found — skipping"
+          if [ ! -f artifacts/osv-results.json ]; then
+            echo "No OSV results for this commit — skipping"
+            exit 0
           fi
 
-      - name: Check Semgrep for errors
+          jq -r '[.results[]?.packages[]?.vulnerabilities[]? | select(.database_specific?.severity == "CRITICAL") | .id] | unique | .[]' \
+            artifacts/osv-results.json > all_ids.txt 2>/dev/null || : > all_ids.txt
+          jq -r '.osv[]' .github/baseline-criticals.json > baseline_ids.txt 2>/dev/null || : > baseline_ids.txt
+
+          sort -u all_ids.txt -o all_ids.txt
+          sort -u baseline_ids.txt -o baseline_ids.txt
+          comm -23 all_ids.txt baseline_ids.txt > new_ids.txt
+
+          ALL_COUNT=$(wc -l < all_ids.txt | tr -d ' ')
+          NEW_COUNT=$(wc -l < new_ids.txt | tr -d ' ')
+
+          echo "OSV total Critical IDs: $ALL_COUNT"
+          sed 's/^/  - /' all_ids.txt
+          echo ""
+          echo "OSV NEW Critical findings (not in baseline): $NEW_COUNT"
+          if [ "$NEW_COUNT" -gt 0 ]; then
+            sed 's/^/  NEW: /' new_ids.txt
+            echo "OSV_CRITICAL=$NEW_COUNT" >> $GITHUB_ENV
+            echo "::error::OSV-Scanner found $NEW_COUNT NEW Critical vulnerabilities"
+          fi
+
+      # Juice Shop's own intentional flaws trip our ERROR-severity custom rules
+      # on every run, so the count is reported for visibility and compared
+      # against a baseline count rather than blocking at >0.
+      - name: Check Semgrep for error-level findings
         run: |
-          if [ -f artifacts/semgrep-results.json ]; then
-            ERRS=$(cat artifacts/semgrep-results.json | jq '[.results[]? | select(.extra.severity == "ERROR")] | length' 2>/dev/null || echo "0")
-            echo "Semgrep ERROR findings: $ERRS"
-            if [ "$ERRS" -gt 0 ]; then
-              echo "SEMGREP_CRITICAL=$ERRS" >> $GITHUB_ENV
-              echo "::warning::Semgrep found $ERRS error-level findings"
-            fi
-          else
-            echo "No Semgrep results found — skipping"
+          if [ ! -f artifacts/semgrep-results.json ]; then
+            echo "No Semgrep results for this commit — skipping"
+            exit 0
+          fi
+
+          ERRS=$(jq '[.results[]? | select(.extra.severity == "ERROR")] | length' artifacts/semgrep-results.json 2>/dev/null || echo 0)
+          BASE=$(jq -r 'if has("semgrep_error_baseline") then .semgrep_error_baseline else "unset" end' .github/baseline-criticals.json 2>/dev/null || echo unset)
+          echo "Semgrep ERROR findings: $ERRS"
+
+          if [ "$BASE" = "unset" ]; then
+            echo "Semgrep baseline: NOT SET — reporting only, not blocking."
+            echo "Run this workflow via workflow_dispatch with capture_baseline=true to set it."
+            echo "::warning::Semgrep gate is report-only until semgrep_error_baseline is captured"
+            exit 0
+          fi
+
+          echo "Semgrep baseline: $BASE"
+          if [ "$ERRS" -gt "$BASE" ]; then
+            echo "SEMGREP_CRITICAL=$((ERRS - BASE))" >> $GITHUB_ENV
+            echo "::error::Semgrep found $((ERRS - BASE)) error-level finding(s) above the baseline of $BASE"
           fi
 
       - name: Capture baseline (if requested)
         if: github.event_name == 'workflow_dispatch' && inputs.capture_baseline
         run: |
           echo "=== CAPTURING BASELINE ==="
-          TRIVY_IDS="[]"
-          OSV_IDS="[]"
+          TRIVY_IDS='[]'
+          OSV_IDS='[]'
+          SEMGREP_ERRS=0
 
           if [ -f artifacts/trivy-results.json ]; then
-            TRIVY_IDS=$(cat artifacts/trivy-results.json | jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL") | .VulnerabilityID] | unique' 2>/dev/null || echo "[]")
-            echo "Captured Trivy IDs: $TRIVY_IDS"
+            TRIVY_IDS=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL") | .VulnerabilityID] | unique' artifacts/trivy-results.json 2>/dev/null || echo '[]')
           fi
-
           if [ -f artifacts/osv-results.json ]; then
-            OSV_IDS=$(cat artifacts/osv-results.json | jq '[.results[]?.packages[]?.vulnerabilities[]? | select(.database_specific?.severity == "CRITICAL") | .id] | unique' 2>/dev/null || echo "[]")
-            echo "Captured OSV IDs: $OSV_IDS"
+            OSV_IDS=$(jq '[.results[]?.packages[]?.vulnerabilities[]? | select(.database_specific?.severity == "CRITICAL") | .id] | unique' artifacts/osv-results.json 2>/dev/null || echo '[]')
+          fi
+          if [ -f artifacts/semgrep-results.json ]; then
+            SEMGREP_ERRS=$(jq '[.results[]? | select(.extra.severity == "ERROR")] | length' artifacts/semgrep-results.json 2>/dev/null || echo 0)
           fi
 
           jq -n \
             --argjson trivy "$TRIVY_IDS" \
             --argjson osv "$OSV_IDS" \
-            '{"_comment": "Known Critical findings from Juice Shop baseline. Auto-captured by gate workflow.", "trivy": $trivy, "osv": $osv}' \
+            --argjson semgrep "$SEMGREP_ERRS" \
+            '{"_comment": "Known Critical findings from the Juice Shop baseline. Auto-captured by the gate workflow. Adding an ID here disables blocking for it — see threat T19.", "trivy": $trivy, "osv": $osv, "semgrep_error_baseline": $semgrep}' \
             > .github/baseline-criticals.json
 
           cat .github/baseline-criticals.json
-          echo ""
-          echo "Baseline captured. Committing..."
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -220,47 +256,49 @@ jobs:
           git push
 
           echo "BASELINE_CAPTURED=true" >> $GITHUB_ENV
-          echo "Baseline committed and pushed. Future gate runs will filter these IDs."
-
-      - name: Check secrets scan status
-        run: |
-          echo "Secrets scan uses gitleaks — if it passed, no secrets were found."
-          echo "The gate trusts the workflow-level pass/fail for secrets."
 
       - name: Gate decision
+        if: always()
         run: |
           echo "========================================"
           echo "         POLICY GATE SUMMARY"
           echo "========================================"
+          echo "Commit under evaluation: ${TARGET_SHA:-unknown}"
+          echo "Artifacts evaluated:     ${ARTIFACTS_FOUND:-none}"
+          echo "Artifacts unavailable:   ${ARTIFACTS_MISSING:-none}"
           echo ""
 
-          if [ "$BASELINE_CAPTURED" = "true" ]; then
-            echo "Baseline was just captured — gate passes for this run."
+          if [ "${BASELINE_CAPTURED:-}" = "true" ]; then
             echo "RESULT: GATE PASSED — baseline captured successfully"
             exit 0
           fi
 
           BLOCK=false
 
-          if [ -n "$TRIVY_CRITICAL" ] && [ "$TRIVY_CRITICAL" -gt 0 ]; then
+          if [ -n "${UPSTREAM_FAILED:-}" ]; then
+            echo "BLOCK: upstream workflow '$UPSTREAM_FAILED' failed"
+            echo "       (a hard control tripped — leaked secret or failed signature verification)"
+            BLOCK=true
+          fi
+
+          if [ "${TRIVY_CRITICAL:-0}" -gt 0 ]; then
             echo "BLOCK: Trivy found $TRIVY_CRITICAL NEW Critical vulnerabilities"
             BLOCK=true
           fi
 
-          if [ -n "$OSV_CRITICAL" ] && [ "$OSV_CRITICAL" -gt 0 ]; then
+          if [ "${OSV_CRITICAL:-0}" -gt 0 ]; then
             echo "BLOCK: OSV-Scanner found $OSV_CRITICAL NEW Critical vulnerabilities"
             BLOCK=true
           fi
 
-          if [ -n "$SEMGREP_CRITICAL" ] && [ "$SEMGREP_CRITICAL" -gt 0 ]; then
-            echo "BLOCK: Semgrep found $SEMGREP_CRITICAL error-level findings"
+          if [ "${SEMGREP_CRITICAL:-0}" -gt 0 ]; then
+            echo "BLOCK: Semgrep found $SEMGREP_CRITICAL error-level finding(s) above baseline"
             BLOCK=true
           fi
 
           echo ""
           if [ "$BLOCK" = true ]; then
-            echo "RESULT: DEPLOYMENT BLOCKED — new Critical findings detected"
+            echo "RESULT: DEPLOYMENT BLOCKED"
             exit 1
-          else
-            echo "RESULT: GATE PASSED — no new Critical findings above baseline"
           fi
+          echo "RESULT: GATE PASSED — no new Critical findings above baseline"

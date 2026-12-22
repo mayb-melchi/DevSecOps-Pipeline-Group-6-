@@ -1,0 +1,60 @@
+Custom Semgrep Rule Test Results
+================================
+
+Command:
+  semgrep --test --config semgrep-rules/ semgrep-rules/tests/
+
+Semgrep version: 1.189.0
+Date run:        2026-12-22
+
+Each test file annotates expected matches with "// ruleid: <rule>" and
+expected non-matches with "// ok: <rule>". Semgrep fails the test if a
+ruleid line does not produce a finding, or if an ok line does produce
+one. This catches both missed detections and false positives, so a pass
+here means the rules genuinely fire on the intended pattern and stay
+silent on the safe equivalent.
+
+OUTPUT
+------
+  5/5: All tests passed
+  No tests for fixes found.
+
+Exit code: 0
+
+TEST FILE INVENTORY
+-------------------
+  RULE                             TEST FILE                           ruleid  ok
+  hardcoded-private-key            tests/hardcoded-private-key.ts           1   2
+  open-redirect-includes           tests/open-redirect-includes.ts          1   2
+  sql-injection-string-concat      tests/sql-injection-string-concat.ts     2   2
+  vm-code-injection                tests/vm-code-injection.ts               1   1
+  weak-hash-md5                    tests/weak-hash-md5.ts                   1   1
+                                                                      -------  --
+                                                             TOTALS         6   8
+
+WHAT EACH "ok" CASE PROVES
+--------------------------
+  hardcoded-private-key        process.env and fs.readFileSync do not match,
+                               so loading a key from the environment or a
+                               secrets file is correctly treated as safe.
+
+  open-redirect-includes       Exact equality (url === allowedUrl) and origin
+                               comparison via new URL() do not match, so the
+                               correct allowlist patterns are not flagged.
+
+  sql-injection-string-concat  Parameterised queries using "?" placeholders and
+                               named :bind parameters do not match, so safe
+                               Sequelize usage is not flagged.
+
+  vm-code-injection            JSON.parse does not match, so safe deserialisation
+                               is not mistaken for code execution.
+
+  weak-hash-md5                crypto.createHash('sha256') does not match, so
+                               only the broken algorithm is flagged.
+
+REPRODUCING
+-----------
+  pip install semgrep==1.189.0
+  semgrep --test --config semgrep-rules/ semgrep-rules/tests/
+
+  Expected: "5/5: All tests passed", exit code 0.

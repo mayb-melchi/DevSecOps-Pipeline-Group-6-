@@ -13,7 +13,7 @@ in `.github/baseline-criticals.json`.
 
 ### SAST (Semgrep)
 - **Status**: PASS (green, continue-on-error)
-- **Findings**: 7 from custom rules (intentional Juice Shop vulns)
+- **Findings**: 125 from custom rules across the submodule (8 ERROR, 117 WARNING)
 - These are reported for visibility but do not block the gate
 
 ### CodeQL

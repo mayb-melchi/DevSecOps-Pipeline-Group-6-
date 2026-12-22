@@ -5,7 +5,15 @@ pipeline changes. The pipeline is designed to report them but NOT block
 on them, since they are intentional training vulnerabilities.
 
 ## SAST (Semgrep — Custom Rules)
-7 findings across 3 files:
+
+**Full submodule scan: 125 findings** (8 ERROR, 117 WARNING) across 544 files.
+See [`../custom-rules/semgrep-custom-rules-results.txt`](../custom-rules/semgrep-custom-rules-results.txt)
+for the complete breakdown.
+
+The 7 findings listed below are the subset in the three files we read to
+design the rules. They are shown individually because each one is the
+concrete pattern a rule was written against — not because they are the
+whole result set.
 
 | Rule | File | Line | CWE |
 |------|------|------|-----|

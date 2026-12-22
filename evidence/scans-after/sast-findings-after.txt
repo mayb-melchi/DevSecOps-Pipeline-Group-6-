@@ -1,0 +1,67 @@
+SAST Findings After Pipeline Implementation
+===========================================
+
+Date:            2026-12-22
+Semgrep version: 1.189.0
+Scope:           juice-shop/ submodule (OWASP Juice Shop v20.5.0)
+Config:          ./semgrep-rules/ (5 custom rules)
+
+Command:
+  semgrep scan --config ./semgrep-rules/ juice-shop/
+
+RESULT
+------
+  Files scanned:  544
+  Rules run:      5
+  Total findings: 125
+
+  SEVERITY     COUNT
+  ERROR            8
+  WARNING        117
+
+  RULE                             SEV      COUNT   CWE
+  open-redirect-includes           WARNING    115   CWE-601
+  sql-injection-string-concat      ERROR        4   CWE-89
+  vm-code-injection                ERROR        3   CWE-94
+  weak-hash-md5                    WARNING      2   CWE-328
+  hardcoded-private-key            ERROR        1   CWE-798
+
+INTERPRETATION
+--------------
+The count did not drop after implementing the pipeline, and it was never
+expected to. Juice Shop's vulnerabilities are intentional training content
+and we do not patch the submodule. What changed is visibility and
+enforcement:
+
+  Before  These 125 issues existed in the codebase with no automated
+          detection. Nothing ran on push; nobody was told.
+
+  After   Every push runs all 5 rules plus the Semgrep default ruleset and
+          CodeQL. Findings are uploaded as a build artifact, surfaced in the
+          run log, and read by the Policy Gate.
+
+The pipeline's job here is detection and gating, not remediation of a
+deliberately vulnerable training application.
+
+NOTE ON open-redirect-includes
+------------------------------
+115 of the 125 findings come from one rule. It matches any
+String.includes() call used as an allowlist check. That idiom is common in
+ordinary JavaScript, so the rule has a high false-positive rate. It is held
+at WARNING severity and is deliberately excluded from the blocking path;
+only ERROR-severity findings feed the gate. Tightening this rule to require
+a URL-typed operand is recorded as future work in the final report.
+
+GATE INTERACTION
+----------------
+The Policy Gate counts ERROR-severity Semgrep findings and compares them
+against the semgrep_error_baseline value in .github/baseline-criticals.json.
+Until that baseline is captured (workflow_dispatch with
+capture_baseline=true), the Semgrep check reports its count and explicitly
+states that it is not blocking, rather than passing silently.
+
+REPRODUCING
+-----------
+  pip install semgrep==1.189.0
+  git submodule update --init --recursive
+  semgrep scan --config ./semgrep-rules/ juice-shop/

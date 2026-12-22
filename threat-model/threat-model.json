@@ -1,0 +1,406 @@
+{
+  "version": "2.0",
+  "summary": {
+    "title": "DevSecOps Pipeline with Security Gates - Group 6",
+    "owner": "CSSS 441 Group 6",
+    "description": "Level-1 data flow diagram for the GitHub Actions pipeline that scans, signs, and gates every change to OWASP Juice Shop. Models only components that are actually deployed. DefectDojo and SBOM generation are documented in threats.csv and the final report as planned-but-not-deployed, and are deliberately absent here."
+  },
+  "detail": {
+    "contributors": [],
+    "diagrams": [
+      {
+        "id": 0,
+        "title": "Level-1 DFD - Juice Shop DevSecOps Pipeline",
+        "diagramType": "STRIDE",
+        "version": "2.0",
+        "cells": [
+          {
+            "id": "b1",
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "Developer Workstation"
+            }
+          },
+          {
+            "id": "b2",
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "Source Control and CI Platform"
+            }
+          },
+          {
+            "id": "b3",
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "Ephemeral Build Runner"
+            }
+          },
+          {
+            "id": "b4",
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "Container Registry and Sigstore Services"
+            }
+          },
+          {
+            "id": "b5",
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "Staging Environment"
+            }
+          },
+
+          {
+            "id": "a1",
+            "data": {
+              "type": "tm.Actor",
+              "name": "Developer / Maintainer",
+              "threats": []
+            }
+          },
+          {
+            "id": "a2",
+            "data": {
+              "type": "tm.Actor",
+              "name": "Sigstore (Fulcio and Rekor)",
+              "threats": []
+            }
+          },
+
+          {
+            "id": "p1",
+            "data": {
+              "type": "tm.Process",
+              "name": "Pre-commit Hook",
+              "threats": [
+                {
+                  "id": "T6",
+                  "title": "Planted secret bypasses pre-commit hook",
+                  "type": "Spoofing",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "description": "Score 9 (Medium). A contributor could craft a commit that avoids gitleaks patterns, presenting the commit as clean when it is not.",
+                  "mitigation": "Gitleaks runs again in CI (secrets-scan.yml) as a redundant check with fetch-depth 0, so a local bypass is still caught server-side."
+                }
+              ]
+            }
+          },
+          {
+            "id": "p2",
+            "data": {
+              "type": "tm.Process",
+              "name": "CI Runner",
+              "threats": [
+                {
+                  "id": "T10",
+                  "title": "Runner denial of service starves the pipeline",
+                  "type": "Denial of service",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "description": "Score 6 (Medium). An abusive pull request or a maintainer mistake can exhaust runner minutes, delaying scans.",
+                  "mitigation": "Set concurrency limits and job timeouts in GitHub Actions; monitor runner usage."
+                }
+              ]
+            }
+          },
+          {
+            "id": "p3",
+            "data": {
+              "type": "tm.Process",
+              "name": "Scanner Suite",
+              "threats": [
+                {
+                  "id": "T3",
+                  "title": "Poisoned or typosquatted dependency injected",
+                  "type": "Tampering",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "description": "Score 12 (High). A skilled attacker publishes a malicious package with a similar name; if merged, a vulnerable build reaches deployment.",
+                  "mitigation": "OSV-Scanner runs on every push (dependency-scan.yml); the Policy Gate blocks any new Critical advisory that is not in the baseline ignore list."
+                }
+              ]
+            }
+          },
+          {
+            "id": "p4",
+            "data": {
+              "type": "tm.Process",
+              "name": "Image Builder and Signer",
+              "threats": [
+                {
+                  "id": "T7",
+                  "title": "OIDC token misuse at Sigstore",
+                  "type": "Elevation of privilege",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "description": "Score 8 (Medium). Misuse of the workflow OIDC identity would let an attacker obtain a Fulcio certificate and sign arbitrary images.",
+                  "mitigation": "cosign verify pins --certificate-identity-regexp to this repository and --certificate-oidc-issuer to GitHub's token service, so a certificate issued to any other identity fails verification."
+                }
+              ]
+            }
+          },
+          {
+            "id": "p5",
+            "data": {
+              "type": "tm.Process",
+              "name": "Policy Gate",
+              "threats": [
+                {
+                  "id": "T1",
+                  "title": "Malicious workflow edit bypasses gate",
+                  "type": "Tampering",
+                  "status": "Open",
+                  "severity": "High",
+                  "description": "Score 20 (Critical, mapped to High for Threat Dragon). A contributor can propose a pull request that modifies gate.yml, disabling the enforcement point entirely.",
+                  "mitigation": "Require CODEOWNERS approval for .github/workflows/ and branch protection preventing workflow changes without review. Not yet enforced - see residual risk in the final report."
+                }
+              ]
+            }
+          },
+          {
+            "id": "p6",
+            "data": {
+              "type": "tm.Process",
+              "name": "Staging Deployer and ZAP",
+              "threats": [
+                {
+                  "id": "T12",
+                  "title": "Over-privileged runner on staging environment",
+                  "type": "Elevation of privilege",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "description": "Score 8 (Medium). Excess privileges on the staging deployer would allow escalation into the staging namespace or its secrets.",
+                  "mitigation": "Run the staging deployer with a dedicated least-privilege service account; rotate credentials."
+                }
+              ]
+            }
+          },
+          {
+            "id": "p7",
+            "data": {
+              "type": "tm.Process",
+              "name": "Juice Shop Application",
+              "threats": [
+                {
+                  "id": "T15",
+                  "title": "SQL injection via string interpolation in queries",
+                  "type": "Tampering",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "description": "Score 25 (Critical, mapped to High for Threat Dragon). Juice Shop builds SQL with template-literal interpolation, for example in routes/search.ts. Successful injection gives full database read and write.",
+                  "mitigation": "Detected on every push by the custom Semgrep rule sql-injection-string-concat (ERROR severity) and by CodeQL. Fix is to use bind parameters."
+                },
+                {
+                  "id": "T16",
+                  "title": "Stored XSS via unescaped user input",
+                  "type": "Tampering",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "description": "Score 16 (High). Several input fields accept HTML and JavaScript without sanitisation, allowing session theft or defacement.",
+                  "mitigation": "Detected by the OWASP ZAP baseline scan against the running application (staging-zap.yml) and by CodeQL static analysis."
+                },
+                {
+                  "id": "T17",
+                  "title": "Hardcoded cryptographic key in source code",
+                  "type": "Information disclosure",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "description": "Score 20 (Critical, mapped to High for Threat Dragon). An RSA private key is committed in plaintext in lib/insecurity.ts, allowing token forgery.",
+                  "mitigation": "Detected by the custom Semgrep rule hardcoded-private-key (ERROR severity) and by gitleaks. Fix is to load the key from a secrets manager."
+                },
+                {
+                  "id": "T18",
+                  "title": "Known-vulnerable dependencies with Critical advisories",
+                  "type": "Tampering",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "description": "Score 20 (Critical, mapped to High for Threat Dragon). The dependency tree ships with publicly known Critical advisories that can lead to prototype pollution or remote code execution.",
+                  "mitigation": "OSV-Scanner and Trivy enumerate them on every push. The 20 known identifiers are recorded in .github/baseline-criticals.json; the Policy Gate blocks any Critical outside that list."
+                }
+              ]
+            }
+          },
+
+          {
+            "id": "s1",
+            "data": {
+              "type": "tm.Store",
+              "name": "Git Repository",
+              "threats": [
+                {
+                  "id": "T8",
+                  "title": "Malicious pull request edits CI workflow",
+                  "type": "Tampering",
+                  "status": "Open",
+                  "severity": "High",
+                  "description": "Score 16 (High). Any contributor can open a pull request modifying workflow files; if merged without review it disables scans or exfiltrates secrets.",
+                  "mitigation": "Protect .github/workflows/ with CODEOWNERS and require two approvals for workflow changes. Not yet enforced - see residual risk."
+                }
+              ]
+            }
+          },
+          {
+            "id": "s2",
+            "data": {
+              "type": "tm.Store",
+              "name": "CI Secrets Store",
+              "threats": [
+                {
+                  "id": "T2",
+                  "title": "Stolen CI token used to exfiltrate secrets",
+                  "type": "Information disclosure",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "description": "Score 15 (High). A leaked CI token would grant access to pipeline secrets and signing identity.",
+                  "mitigation": "The pipeline uses the short-lived GITHUB_TOKEN and OIDC id-token rather than long-lived stored credentials; permissions are declared per job at minimum scope."
+                }
+              ]
+            }
+          },
+          {
+            "id": "s3",
+            "data": {
+              "type": "tm.Store",
+              "name": "Scan Artifact Store",
+              "threats": [
+                {
+                  "id": "T14",
+                  "title": "Scan artifact missing or stale, creating a blind spot",
+                  "type": "Repudiation",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "description": "Score 6 (Medium). If a scan artifact is absent the Policy Gate skips that check silently, and if it belongs to an older commit the gate evaluates the wrong evidence.",
+                  "mitigation": "The gate now resolves artifacts by the triggering commit SHA and fails closed when a required artifact is missing."
+                }
+              ]
+            }
+          },
+          {
+            "id": "s4",
+            "data": {
+              "type": "tm.Store",
+              "name": "Baseline Ignore List",
+              "threats": [
+                {
+                  "id": "T19",
+                  "title": "Baseline ignore list widened to suppress real findings",
+                  "type": "Tampering",
+                  "status": "Open",
+                  "severity": "High",
+                  "description": "Score 16 (High). Because the gate ignores every identifier in .github/baseline-criticals.json, adding an identifier to that file silently disables blocking for that vulnerability. A contributor can do this in an ordinary pull request with no scanner change.",
+                  "mitigation": "Treat .github/baseline-criticals.json as a protected path under CODEOWNERS, require justification in the pull request for any added identifier, and review baseline growth over time."
+                }
+              ]
+            }
+          },
+          {
+            "id": "s5",
+            "data": {
+              "type": "tm.Store",
+              "name": "Container Registry (GHCR)",
+              "threats": [
+                {
+                  "id": "T4",
+                  "title": "Unsigned or tampered image reaches deploy",
+                  "type": "Tampering",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "description": "Score 10 (High). An unsigned image pushed to the registry and deployed would give an attacker control of the running service.",
+                  "mitigation": "sign-and-verify.yml signs each image with keyless cosign and then runs cosign verify in the same job; verification failure fails the workflow. Demonstrated in Demo 3."
+                },
+                {
+                  "id": "T13",
+                  "title": "Registry tampering replaces legitimate image",
+                  "type": "Tampering",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "description": "Score 8 (Medium). Overwriting a mutable tag swaps the deployed image.",
+                  "mitigation": "Images are tagged and verified by commit SHA, and the cosign signature is bound to the image digest, so a replaced image fails verification."
+                }
+              ]
+            }
+          },
+
+          {
+            "id": "f1",
+            "source": { "cell": "a1" },
+            "target": { "cell": "p1" },
+            "data": { "type": "tm.Flow", "name": "Staged changes", "threats": [] }
+          },
+          {
+            "id": "f2",
+            "source": { "cell": "p1" },
+            "target": { "cell": "s1" },
+            "data": { "type": "tm.Flow", "name": "Push commits", "threats": [] }
+          },
+          {
+            "id": "f3",
+            "source": { "cell": "s1" },
+            "target": { "cell": "p2" },
+            "data": { "type": "tm.Flow", "name": "Checkout source and submodule", "threats": [] }
+          },
+          {
+            "id": "f4",
+            "source": { "cell": "p2" },
+            "target": { "cell": "p3" },
+            "data": { "type": "tm.Flow", "name": "Invoke scanners", "threats": [] }
+          },
+          {
+            "id": "f5",
+            "source": { "cell": "s2" },
+            "target": { "cell": "p2" },
+            "data": { "type": "tm.Flow", "name": "Inject OIDC token", "threats": [] }
+          },
+          {
+            "id": "f6",
+            "source": { "cell": "p3" },
+            "target": { "cell": "s3" },
+            "data": { "type": "tm.Flow", "name": "Upload scan results", "threats": [] }
+          },
+          {
+            "id": "f7",
+            "source": { "cell": "p4" },
+            "target": { "cell": "s5" },
+            "data": { "type": "tm.Flow", "name": "Build and push image", "threats": [] }
+          },
+          {
+            "id": "f8",
+            "source": { "cell": "p4" },
+            "target": { "cell": "a2" },
+            "data": { "type": "tm.Flow", "name": "Request signing certificate", "threats": [] }
+          },
+          {
+            "id": "f9",
+            "source": { "cell": "s3" },
+            "target": { "cell": "p5" },
+            "data": { "type": "tm.Flow", "name": "Download scan artifacts", "threats": [] }
+          },
+          {
+            "id": "f10",
+            "source": { "cell": "s4" },
+            "target": { "cell": "p5" },
+            "data": { "type": "tm.Flow", "name": "Load baseline identifiers", "threats": [] }
+          },
+          {
+            "id": "f11",
+            "source": { "cell": "p5" },
+            "target": { "cell": "p6" },
+            "data": { "type": "tm.Flow", "name": "Deploy approval", "threats": [] }
+          },
+          {
+            "id": "f12",
+            "source": { "cell": "s5" },
+            "target": { "cell": "p6" },
+            "data": { "type": "tm.Flow", "name": "Pull signed image", "threats": [] }
+          },
+          {
+            "id": "f13",
+            "source": { "cell": "p6" },
+            "target": { "cell": "p7" },
+            "data": { "type": "tm.Flow", "name": "DAST probe", "threats": [] }
+          }
+        ]
+      }
+    ]
+  }
+}

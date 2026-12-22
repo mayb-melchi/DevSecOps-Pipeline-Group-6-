@@ -2,7 +2,7 @@
 
 ## What we did
 Added a file `demo-secret.cfg` containing a realistic fake AWS access key
-(`AKIAQJ7XGITSVDF3EXAMPLE`) and a GitHub personal access token (`ghp_...`)
+(`AKIAQWERTYUIOP1A2B3C`) and a GitHub personal access token (`ghp_...`)
 to simulate a developer accidentally committing credentials.
 
 ## Expected result
@@ -12,7 +12,7 @@ reach production.
 
 ## Evidence
 - **Workflow run**: Secrets Scan #17, commit 19e54d6
-- **Date**: Dec 21, 2024
+- **Date**: 2026-12-21
 - **Result**: Red X — gitleaks detected 2 leaks
 - **Error output**:
   ```
