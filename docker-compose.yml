@@ -1,1 +1,10 @@
-# TODO: Add Juice Shop, DefectDojo, and supporting services
+services:
+  juice-shop:
+    build:
+      context: ./juice-shop
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+    restart: unless-stopped

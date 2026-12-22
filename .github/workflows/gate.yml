@@ -28,6 +28,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@8ade135a41bc03ea155e62e844d188df1ea18608  # v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check triggering workflow result
         if: github.event_name == 'workflow_run'
@@ -185,7 +187,7 @@ jobs:
           fi
 
       - name: Capture baseline (if requested)
-        if: github.event.inputs.capture_baseline == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.capture_baseline
         run: |
           echo "=== CAPTURING BASELINE ==="
           TRIVY_IDS="[]"
