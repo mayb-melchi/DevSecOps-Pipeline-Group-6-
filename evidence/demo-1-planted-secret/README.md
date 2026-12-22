@@ -1,13 +1,26 @@
 # Demo 1: Planted Secret Detection
 
 ## What we did
-Added a file containing a fake AWS access key to simulate a developer
-accidentally committing credentials.
+Added a file `demo-secret.cfg` containing a realistic fake AWS access key
+(`AKIAQJ7XGITSVDF3EXAMPLE`) and a GitHub personal access token (`ghp_...`)
+to simulate a developer accidentally committing credentials.
 
 ## Expected result
-The Secrets Scan (gitleaks) workflow detects the hardcoded secret and
-flags it. This demonstrates the pipeline catching leaked credentials
-before they reach production.
+The Secrets Scan (gitleaks) workflow detects the hardcoded secrets and
+flags them, proving the pipeline catches leaked credentials before they
+reach production.
+
+## Evidence
+- **Workflow run**: Secrets Scan #17, commit 19e54d6
+- **Date**: Dec 21, 2024
+- **Result**: Red X — gitleaks detected 2 leaks
+- **Error output**:
+  ```
+  WRN leaks found: 2
+  Leaks detected
+  ```
+- Policy Gate #56–57 also showed red X (triggered by upstream Secrets Scan failure)
+- After evidence capture, the planted secret file was reverted (commit fc035e1)
 
 ## OWASP category
 A07:2021 — Identification and Authentication Failures
